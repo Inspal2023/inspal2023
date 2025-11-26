@@ -1,3 +1,4 @@
+
 import React, { useCallback } from 'react';
 import { useAppContext } from '../context/AppContext';
 import { Screen } from '../types';
@@ -5,7 +6,7 @@ import { getFunnyJokeOrQuote, getInspirationFromImage, optimizePromptWithText, r
 
 
 const styleOptions = [
-  { name: '日漫', icon: 'auto_awesome', color: 'text-pink-500' },
+  { name: '二次元', icon: 'auto_awesome', color: 'text-pink-500' },
   { name: '3D卡通', icon: 'animation', color: 'text-orange-500' },
   { name: '蒸汽朋克', icon: 'precision_manufacturing', color: 'text-amber-700' },
   { name: '彩色简笔画', icon: 'palette', color: 'text-teal-500' },
@@ -144,7 +145,7 @@ const ConfigScreen: React.FC = () => {
     const isPromptEmpty = prompt.trim() === '';
 
     return (
-        <div className="font-display bg-gradient-to-b from-[#FFD700] to-[#FFFACD]">
+        <div className="font-display bg-gradient-to-b from-orange-300 to-orange-50">
             <div className="relative flex min-h-screen w-full flex-col group/design-root overflow-x-hidden">
                 <header className="p-4 pt-5 z-10 flex items-center justify-between">
                     <button onClick={() => setScreen(Screen.DRAWING)} className="flex items-center gap-1 text-gray-800 transition-opacity hover:opacity-80">
@@ -193,11 +194,11 @@ const ConfigScreen: React.FC = () => {
                             value={prompt} 
                             onChange={(e) => setPrompt(e.target.value)}
                             maxLength={200}
-                            className="w-full rounded-lg border border-white/30 bg-white/20 p-4 pr-12 text-gray-800 focus:ring-2 focus:ring-yellow-300 focus:border-yellow-300 transition-all duration-300 resize-none shadow-lg backdrop-blur-lg placeholder-gray-600" 
+                            className="w-full rounded-lg border border-white/30 bg-white/20 p-4 pr-12 text-gray-800 focus:ring-2 focus:ring-orange-400 focus:border-orange-400 transition-all duration-300 resize-none shadow-lg backdrop-blur-lg placeholder-gray-600" 
                             placeholder="输入你的创意提示词..." 
                             rows={3}
                         ></textarea>
-                        <button onClick={handleGetInspiration} className="absolute bottom-3 right-3 flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-pink-500 to-yellow-500 transition-transform hover:scale-110 active:scale-95 shadow-md">
+                        <button onClick={handleGetInspiration} className="absolute bottom-3 right-3 flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-pink-500 to-orange-500 transition-transform hover:scale-110 active:scale-95 shadow-md">
                             <span className="material-symbols-outlined text-white text-lg drop-shadow-md">auto_awesome</span>
                         </button>
                     </div>

@@ -1,8 +1,19 @@
+
 import React, { useRef, useEffect, useState, useCallback } from 'react';
 import { HandLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
 import { useAppContext } from '../context/AppContext';
 import { Screen } from '../types';
 import ColorPicker from './common/ColorPicker';
+
+// Standard hand connections for skeletal visualization
+const HAND_CONNECTIONS = [
+    [0, 1], [1, 2], [2, 3], [3, 4], // Thumb
+    [0, 5], [5, 6], [6, 7], [7, 8], // Index
+    [0, 9], [9, 10], [10, 11], [11, 12], // Middle
+    [0, 13], [13, 14], [14, 15], [15, 16], // Ring
+    [0, 17], [17, 18], [18, 19], [19, 20], // Pinky
+    [5, 9], [9, 13], [13, 17] // Knuckles
+];
 
 const DrawingScreen: React.FC = () => {
     const { setScreen, setLineArt, setError } = useAppContext();
@@ -18,6 +29,7 @@ const DrawingScreen: React.FC = () => {
     const handLandmarkerRef = useRef<HandLandmarker | null>(null); // The MediaPipe HandLandmarker instance
     const isGestureDrawingRef = useRef(false); // Tracks if the user is currently drawing with a pinch gesture
     const smoothedPointRef = useRef<{ x: number; y: number } | null>(null); // Stores the smoothed coordinates of the drawing point
+    const smoothedLandmarksRef = useRef<{ x: number; y: number }[] | null>(null); // Stores smoothed coordinates for the whole hand skeleton
 
     // Component state
     const [facingMode, setFacingMode] = useState<'user' | 'environment'>('user'); // Camera facing mode
@@ -31,9 +43,13 @@ const DrawingScreen: React.FC = () => {
     const drawModeRef = useRef(drawMode); // Ref to hold the current draw mode for use in callbacks
     const isTouchDrawingRef = useRef(false); // Tracks if the user is currently drawing with touch/mouse
 
+    // State for gesture hint overlay
+    const [showGestureHint, setShowGestureHint] = useState(false);
+
     // --- Constants for gesture control ---
     const PINCH_THRESHOLD = 0.06; // Normalized distance between thumb and index finger to trigger a "pinch"
-    const SMOOTHING_FACTOR = 0.3; // Factor for smoothing hand movements (higher value = less smoothing)
+    const DRAWING_SMOOTHING_FACTOR = 0.3; // Smoothing for the actual drawing line (0-1, lower is smoother but laggier)
+    const SKELETON_SMOOTHING_FACTOR = 0.5; // Smoothing for the skeleton visualization (higher for responsiveness)
 
     // Update refs when state changes to ensure callbacks have the latest values
     useEffect(() => {
@@ -42,7 +58,15 @@ const DrawingScreen: React.FC = () => {
 
     useEffect(() => {
         drawModeRef.current = drawMode;
-    }, [drawMode]);
+        // Show hint when switching to gesture mode
+        if (drawMode === 'gesture' && isMediaPipeReady) {
+            setShowGestureHint(true);
+            const timer = setTimeout(() => setShowGestureHint(false), 4000);
+            return () => clearTimeout(timer);
+        } else {
+            setShowGestureHint(false);
+        }
+    }, [drawMode, isMediaPipeReady]);
 
     // Initialize the MediaPipe HandLandmarker model
     useEffect(() => {
@@ -107,91 +131,143 @@ const DrawingScreen: React.FC = () => {
         const ctx = canvas.getContext('2d');
         if (!ctx) return;
 
+        // --- Coordinate Transformation Helper ---
+        const videoWidth = video.videoWidth;
+        const videoHeight = video.videoHeight;
+        const canvasWidth = canvas.width;
+        const canvasHeight = canvas.height;
+        const videoAspect = videoWidth / videoHeight;
+        const canvasAspect = canvasWidth / canvasHeight;
+        
+        let scale = 1, offsetX = 0, offsetY = 0;
+        if (videoAspect > canvasAspect) {
+            scale = canvasHeight / videoHeight;
+            offsetX = (canvasWidth - videoWidth * scale) / 2;
+        } else {
+            scale = canvasWidth / videoWidth;
+            offsetY = (canvasHeight - videoHeight * scale) / 2;
+        }
+
+        const getCanvasCoords = (point: {x: number, y: number}) => {
+            const mirroredX = facingMode === 'user' ? (1 - point.x) : point.x;
+            return {
+                x: (mirroredX * videoWidth * scale) + offsetX,
+                y: (point.y * videoHeight * scale) + offsetY
+            };
+        };
+
         // Process hand landmarks if a hand is detected
         if (results.landmarks && results.landmarks.length > 0) {
             const landmarks = results.landmarks[0];
-            const thumbTip = landmarks[4];
+
+            // 1. Map all landmarks to canvas coordinates first
+            const rawCanvasLandmarks = landmarks.map(lm => getCanvasCoords(lm));
+
+            // 2. Smooth landmarks for stable visualization
+            if (!smoothedLandmarksRef.current) {
+                smoothedLandmarksRef.current = rawCanvasLandmarks;
+            } else {
+                smoothedLandmarksRef.current = smoothedLandmarksRef.current.map((prev, i) => ({
+                    x: prev.x + (rawCanvasLandmarks[i].x - prev.x) * SKELETON_SMOOTHING_FACTOR,
+                    y: prev.y + (rawCanvasLandmarks[i].y - prev.y) * SKELETON_SMOOTHING_FACTOR
+                }));
+            }
+            const mappedLandmarks = smoothedLandmarksRef.current;
+
+            const thumbTip = landmarks[4]; // Use raw normalized coords for distance check
             const indexTip = landmarks[8];
             
             // Calculate distance between thumb and index finger to detect a pinch
             const distance = Math.sqrt(Math.pow(thumbTip.x - indexTip.x, 2) + Math.pow(thumbTip.y - indexTip.y, 2));
             const isPinching = distance < PINCH_THRESHOLD;
 
-            // Use the midpoint of the fingertips as the drawing point
-            const currentPoint = { x: (thumbTip.x + indexTip.x) / 2, y: (thumbTip.y + indexTip.y) / 2 };
+            // Use the midpoint of the smoothed fingertips as the drawing point target
+            const thumbCanvas = mappedLandmarks[4];
+            const indexCanvas = mappedLandmarks[8];
+            const targetPoint = { x: (thumbCanvas.x + indexCanvas.x) / 2, y: (thumbCanvas.y + indexCanvas.y) / 2 };
 
-            // Apply smoothing to prevent jittery lines
+            // Apply specific smoothing for the drawing line to prevent jittery art
             if (!smoothedPointRef.current) {
-                smoothedPointRef.current = currentPoint;
+                smoothedPointRef.current = targetPoint;
             }
-            smoothedPointRef.current.x = smoothedPointRef.current.x * (1 - SMOOTHING_FACTOR) + currentPoint.x * SMOOTHING_FACTOR;
-            smoothedPointRef.current.y = smoothedPointRef.current.y * (1 - SMOOTHING_FACTOR) + currentPoint.y * SMOOTHING_FACTOR;
+            smoothedPointRef.current.x = smoothedPointRef.current.x * (1 - DRAWING_SMOOTHING_FACTOR) + targetPoint.x * DRAWING_SMOOTHING_FACTOR;
+            smoothedPointRef.current.y = smoothedPointRef.current.y * (1 - DRAWING_SMOOTHING_FACTOR) + targetPoint.y * DRAWING_SMOOTHING_FACTOR;
 
-            // --- Coordinate Transformation Logic ---
-            // This is crucial to map the normalized coordinates from MediaPipe (0-1)
-            // to the pixel coordinates of our canvas, accounting for aspect ratio differences.
-            const videoWidth = video.videoWidth;
-            const videoHeight = video.videoHeight;
-            const canvasWidth = canvas.width;
-            const canvasHeight = canvas.height;
-
-            const videoAspect = videoWidth / videoHeight;
-            const canvasAspect = canvasWidth / canvasHeight;
+            const canvasX = smoothedPointRef.current.x;
+            const canvasY = smoothedPointRef.current.y;
             
-            let scale = 1, offsetX = 0, offsetY = 0;
-
-            // Calculate scale and offset to fit the video feed within the canvas ('object-fit: cover' style)
-            if (videoAspect > canvasAspect) {
-                scale = canvasHeight / videoHeight;
-                offsetX = (canvasWidth - videoWidth * scale) / 2;
-            } else {
-                scale = canvasWidth / videoWidth;
-                offsetY = (canvasHeight - videoHeight * scale) / 2;
-            }
+            // --- High-Tech Skeleton Visualization ---
+            feedbackCtx.save();
             
-            const getCanvasCoords = (point: {x: number, y: number}) => {
-                // Mirror the X coordinate for the front camera for an intuitive "mirror" effect
-                const mirroredX = facingMode === 'user' ? (1 - point.x) : point.x;
-                return {
-                    x: (mirroredX * videoWidth * scale) + offsetX,
-                    y: (point.y * videoHeight * scale) + offsetY
-                };
-            };
-            
-            const { x: canvasX, y: canvasY } = getCanvasCoords(smoothedPointRef.current);
-            const { x: thumbCanvasX, y: thumbCanvasY } = getCanvasCoords(thumbTip);
-            const { x: indexCanvasX, y: indexCanvasY } = getCanvasCoords(indexTip);
+            // Stable glow settings
+            feedbackCtx.shadowColor = 'rgba(0, 255, 255, 0.5)'; 
+            feedbackCtx.shadowBlur = 4; // Reduced blur to minimize visual jitter perception
 
-            // --- Visual Feedback Logic (on feedback canvas) ---
-            const pinchColor = 'rgba(52, 211, 153, 0.7)';
-            const defaultColor = 'rgba(255, 255, 255, 0.7)';
-            feedbackCtx.fillStyle = isPinching ? pinchColor : defaultColor;
+            // Stable, thick lines
+            feedbackCtx.strokeStyle = 'rgba(0, 255, 255, 0.8)'; // Slightly reduced opacity for cleaner look
+            feedbackCtx.lineWidth = 3; 
+            feedbackCtx.lineCap = 'round';
+            feedbackCtx.lineJoin = 'round';
 
-            // Draw dots for both fingertips
             feedbackCtx.beginPath();
-            feedbackCtx.arc(thumbCanvasX, thumbCanvasY, 10, 0, 2 * Math.PI);
+            for (const [startIdx, endIdx] of HAND_CONNECTIONS) {
+                const start = mappedLandmarks[startIdx];
+                const end = mappedLandmarks[endIdx];
+                feedbackCtx.moveTo(start.x, start.y);
+                feedbackCtx.lineTo(end.x, end.y);
+            }
+            feedbackCtx.stroke();
+
+            // Tech Nodes (Joints)
+            for (const lm of mappedLandmarks) {
+                // Outer ring
+                feedbackCtx.beginPath();
+                feedbackCtx.fillStyle = 'rgba(0, 255, 255, 0.5)';
+                feedbackCtx.arc(lm.x, lm.y, 5, 0, 2 * Math.PI); 
+                feedbackCtx.fill();
+                
+                // Inner core
+                feedbackCtx.beginPath();
+                feedbackCtx.fillStyle = '#ffffff';
+                feedbackCtx.arc(lm.x, lm.y, 2.5, 0, 2 * Math.PI);
+                feedbackCtx.fill();
+            }
+            
+            feedbackCtx.restore();
+
+            // --- Pinch Detection & Cursor ---
+            const { x: thumbCanvasX, y: thumbCanvasY } = mappedLandmarks[4];
+            const { x: indexCanvasX, y: indexCanvasY } = mappedLandmarks[8];
+
+            // Highlight fingertips
+            feedbackCtx.fillStyle = isPinching ? 'rgba(52, 211, 153, 0.9)' : 'rgba(255, 255, 255, 0.9)';
+            feedbackCtx.beginPath();
+            feedbackCtx.arc(thumbCanvasX, thumbCanvasY, 7, 0, 2 * Math.PI);
             feedbackCtx.fill();
             feedbackCtx.beginPath();
-            feedbackCtx.arc(indexCanvasX, indexCanvasY, 10, 0, 2 * Math.PI);
+            feedbackCtx.arc(indexCanvasX, indexCanvasY, 7, 0, 2 * Math.PI);
             feedbackCtx.fill();
             
-            // Draw a special indicator at the drawing point when pinching
+            // Draw a special indicator at the drawing point
             if (isPinching) {
                 if (isGestureDrawingRef.current) { // Solid dot if drawing
                     feedbackCtx.fillStyle = strokeColorRef.current;
+                    feedbackCtx.shadowColor = strokeColorRef.current;
+                    feedbackCtx.shadowBlur = 8;
                     feedbackCtx.beginPath();
-                    feedbackCtx.arc(canvasX, canvasY, 7, 0, 2 * Math.PI);
+                    feedbackCtx.arc(canvasX, canvasY, 8, 0, 2 * Math.PI);
                     feedbackCtx.fill();
-                } else { // Circle outline if about to draw
+                    feedbackCtx.shadowBlur = 0; // Reset
+                } else { // Ring if about to draw
                     feedbackCtx.strokeStyle = strokeColorRef.current;
                     feedbackCtx.lineWidth = 3;
                     feedbackCtx.beginPath();
-                    feedbackCtx.arc(canvasX, canvasY, 10, 0, 2 * Math.PI);
+                    feedbackCtx.arc(canvasX, canvasY, 12, 0, 2 * Math.PI);
                     feedbackCtx.stroke();
                 }
             }
 
-            // --- Actual Drawing Logic (on main canvas) ---
+            // --- Actual Drawing Logic ---
             if (isPinching) {
                 if (!isGestureDrawingRef.current) {
                     // Start of a new line
@@ -216,7 +292,8 @@ const DrawingScreen: React.FC = () => {
                 }
             }
         } else {
-            // If no hand is detected, ensure any active drawing is stopped
+            // Hand lost
+            smoothedLandmarksRef.current = null; // Reset smoothed landmarks so next detection doesn't "jump" from old pos
             if (isGestureDrawingRef.current) {
                 isGestureDrawingRef.current = false;
                 ctx.closePath();
@@ -427,9 +504,20 @@ const DrawingScreen: React.FC = () => {
                 </div>
             )}
 
+            {/* Gesture Instruction Overlay */}
+            {showGestureHint && (
+                <div className="absolute inset-0 z-20 flex items-center justify-center pointer-events-none animate-fade-in-out">
+                    <div className="bg-black/60 backdrop-blur-md rounded-2xl p-6 flex flex-col items-center animate-bounce-slow border border-white/20">
+                        <span className="material-symbols-outlined text-6xl text-cyan-400 mb-2">pinch</span>
+                        <p className="text-white text-lg font-bold">捏合食指和拇指</p>
+                        <p className="text-cyan-200 text-sm">即可开始绘画</p>
+                    </div>
+                </div>
+            )}
+
             <header className="absolute top-0 left-0 right-0 z-20 pt-4 px-4">
                 <div className="flex items-center justify-between text-white backdrop-blur-lg bg-white/10 p-2 rounded-xl border border-white/20 shadow-lg">
-                    <span className="material-symbols-outlined text-4xl text-yellow-300">auto_awesome</span>
+                    <span className="material-symbols-outlined text-4xl text-orange-400">auto_awesome</span>
                     <h1 className="text-xl font-bold font-display leading-tight tracking-[-0.015em] text-center">指尖上的画笔</h1>
                     <span className="material-symbols-outlined text-4xl text-pink-300">local_florist</span>
                 </div>
@@ -451,7 +539,7 @@ const DrawingScreen: React.FC = () => {
                         onClick={handleToggleDrawMode} 
                         className={`flex flex-col items-center justify-center size-14 rounded-full text-white shadow-[0_4px_8px_rgba(0,0,0,0.2),_inset_0_2px_2px_rgba(255,255,255,0.5)] border-t border-l border-white/60 transform active:scale-95 transition-all duration-300 hover:brightness-110 ${
                             drawMode === 'touch' 
-                            ? 'bg-gradient-to-br from-yellow-300 to-yellow-500 scale-110' 
+                            ? 'bg-gradient-to-br from-orange-400 to-orange-600 scale-110' 
                             : 'bg-gradient-to-br from-blue-300 to-blue-500'
                         }`}
                     >

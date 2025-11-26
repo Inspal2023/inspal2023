@@ -1,3 +1,4 @@
+
 import { GoogleGenAI, GenerateContentResponse, Modality } from "@google/genai";
 
 // Retrieves the Gemini API key from environment variables.
@@ -10,6 +11,16 @@ const DEEPSEEK_API_KEY = 'sk-5247499858714f56917a537da3843a7d';
 if (!API_KEY) {
   console.warn("API_KEY environment variable not set.");
 }
+
+// Optimized English prompts for specific styles to ensure better generation results.
+const STYLE_PROMPTS: Record<string, string> = {
+    '二次元': 'premium anime art style, 2D cel shading, vibrant and vivid colors, clean and sharp lines, detailed background, atmospheric lighting, trending on pixiv, masterpiece, best quality, ultra-detailed, kyoto animation style',
+    '3D卡通': '3D cartoon style, Pixar style, C4D render, Unreal Engine 5, cute, glossy finish, volumetric lighting, best quality',
+    '蒸汽朋克': 'Steampunk style, industrial, brass and copper tones, gears, mechanical details, Victorian era aesthetic, retro-futuristic, cinematic lighting',
+    '彩色简笔画': 'Simple colorful doodle, children\'s drawing style, crayon texture, naive art, bright and cheerful, white background',
+    '中国风': 'Traditional Chinese ink wash painting, watercolor, elegant brushstrokes, mountains and rivers, artistic, calligraphic style, wet ink texture',
+    '黑白素描': 'Black and white pencil sketch, graphite drawing, rough lines, artistic shading, charcoal texture, monochrome'
+};
 
 /**
  * Creates and returns an authenticated GoogleGenAI client instance.
@@ -261,21 +272,39 @@ export const runAiGuessAgent = async (lineArt: string): Promise<string> => {
  * @returns {Promise<string>} A promise resolving to the generated image's data URL.
  */
 export const runDrawingAssistantAgent = async (lineArt: string, prompt: string, style: string): Promise<string> => {
-    // 1. Translate prompt and style to English for better model performance.
+    // 1. Translate prompt to English for better model performance.
     const englishPrompt = await translateToEnglish(prompt);
     
-    // 2. Build a structured prompt for controlled image generation.
-    // This prompt engineering is critical. It explicitly tells the model to use the
-    // line art as a strict structural guide, ensuring the output respects the user's drawing.
-    let structuredPrompt = `Critically important: Use the provided line art image as a strict structural guide for the final composition. The output must maintain over 80% structural similarity to the line art.
-The subject of the artwork is: '${englishPrompt}'.`;
-
-    // Conditionally add the style instruction if one is provided.
+    // 2. Determine the English style description.
+    // Use the optimized preset if available, otherwise translate the user's custom style.
+    let englishStyle = '';
     if (style && style.trim() !== '') {
-        const englishStyle = await translateToEnglish(style);
-        structuredPrompt += `\nRender the final image in the style of: '${englishStyle}'.`;
+        if (STYLE_PROMPTS[style]) {
+            englishStyle = STYLE_PROMPTS[style];
+        } else {
+            englishStyle = await translateToEnglish(style);
+        }
     }
 
-    // 3. Generate the image using the line art as a control image and the structured prompt.
+    // 3. Build a structured prompt for controlled image generation.
+    // Enhanced prompt structure to prioritize style and structure.
+    let structuredPrompt = `Role: Expert Digital Artist.
+Task: Colorize and render the provided line art into a finished artwork.
+
+Strict Constraints:
+1. Use the provided image as the absolute structural skeleton. 
+2. Maintain the pose, composition, and outlines of the original drawing.
+
+Subject Description: ${englishPrompt}`;
+
+    // Add the style instruction.
+    if (englishStyle) {
+        structuredPrompt += `\n\nTarget Art Style: ${englishStyle}`;
+    }
+    
+    // Add quality assurance keywords
+    structuredPrompt += `\n\nQuality Tags: masterpiece, best quality, 8k, highly detailed, sharp focus.`;
+
+    // 4. Generate the image using the line art as a control image and the structured prompt.
     return await generateImageFromApi(lineArt, structuredPrompt);
 };

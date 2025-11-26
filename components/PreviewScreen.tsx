@@ -1,3 +1,4 @@
+
 import React, { useCallback } from 'react';
 import { useAppContext } from '../context/AppContext';
 import { runAiGuessAgent, runDrawingAssistantAgent } from '../services/geminiService';
@@ -64,7 +65,7 @@ const PreviewScreen: React.FC = () => {
 
 
     return (
-        <div className="relative flex min-h-screen w-full flex-col group/design-root overflow-hidden bg-gradient-to-b from-yellow-500 to-yellow-300">
+        <div className="relative flex min-h-screen w-full flex-col group/design-root overflow-hidden bg-gradient-to-b from-orange-500 to-orange-300">
             <div className="relative z-10 flex flex-col h-full min-h-screen">
                 <header className="flex items-center p-4 pb-2 justify-between shrink-0 bg-white/10 backdrop-blur-md">
                     <button onClick={() => setScreen(Screen.CONFIG)} className="flex items-center gap-2 text-zinc-700">

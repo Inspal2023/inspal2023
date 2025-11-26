@@ -22,7 +22,7 @@ const WelcomeScreen: React.FC = () => {
   };
 
   return (
-    <div className="relative flex h-screen min-h-[600px] w-full flex-col group/design-root overflow-hidden bg-gradient-to-b from-yellow-400 to-yellow-200 text-black">
+    <div className="relative flex h-screen min-h-[600px] w-full flex-col group/design-root overflow-hidden bg-gradient-to-b from-orange-400 to-orange-100 text-black">
       {/* Background watermarks */}
       <div className="absolute inset-0 z-0 opacity-15">
         <img alt="watermark" className="absolute w-36 h-36 top-[5%] left-[10%] rotate-[15deg]" src="https://lh3.googleusercontent.com/aida-public/AB6AXuD_1qhQVy9HlxyElE5SXJJ59TASDbTj6jRW0NKzse5yKVW8N2n6XYSETlryR_ydxq6QvvV0rpR66ZFfGaSTKZ985f8pivCCmnXmW1gG3Ju0cjGMrj1w-4AxH54m6tdp3VKrOw0iap691BCcUA31lObgVXMIs8jqeoORqb19eUOAEMGwwRap7jE4B6kUND8Dcb1Xa1ACp0hXJrreZZoIGUg5euFFVKQS6uBpK8CmGBkOgr-w1jf8IWoqjjehR1VLzVYAK8fjtUhzBfit" loading="lazy" decoding="async"/>
@@ -34,11 +34,11 @@ const WelcomeScreen: React.FC = () => {
       <div className="relative z-10 flex flex-col items-center justify-center grow p-6 text-center">
         <div className="flex flex-col items-center p-8 rounded-xl bg-white/20 backdrop-blur-xl border border-white/30 shadow-lg">
           <div className="mb-6 relative">
-            <div className="relative flex h-28 w-28 items-center justify-center rounded-full bg-yellow-400 border-4 border-transparent bg-clip-padding" style={{borderImage: 'linear-gradient(to right, #f87171, #fbbf24, #a3e635, #34d399, #60a5fa, #a78bfa, #f472b6) 1'}}>
+            <div className="relative flex h-28 w-28 items-center justify-center rounded-full bg-orange-400 border-4 border-transparent bg-clip-padding" style={{borderImage: 'linear-gradient(to right, #f87171, #fbbf24, #a3e635, #34d399, #60a5fa, #a78bfa, #f472b6) 1'}}>
               <span className="material-symbols-outlined text-6xl text-white" style={{textShadow: '0 2px 4px rgba(0,0,0,0.2)'}}>&#xe412;</span>
             </div>
           </div>
-          <h1 className="tracking-light text-[32px] font-bold leading-tight pb-3 bg-clip-text text-transparent bg-gradient-to-r from-pink-500 via-purple-500 to-yellow-500">
+          <h1 className="tracking-light text-[32px] font-bold leading-tight pb-3 bg-clip-text text-transparent bg-gradient-to-r from-pink-500 via-purple-500 to-orange-500">
             开启魔法画笔
           </h1>
           <p className="max-w-md text-base font-normal leading-normal pb-3 text-gray-800">我们需要摄像头权限来追踪您的指尖，并实时将您的动作变成艺术画作。</p>
@@ -47,7 +47,7 @@ const WelcomeScreen: React.FC = () => {
       
       <div className="relative z-10 px-4 pb-8 pt-4">
         <div className="flex py-3">
-          <button onClick={handleAuthorize} className="relative flex min-w-[84px] max-w-[480px] cursor-pointer items-center justify-center overflow-hidden rounded-full h-14 px-5 flex-1 text-white text-base font-bold leading-normal tracking-[0.015em] bg-gradient-to-r from-pink-500 via-purple-500 to-indigo-500 shadow-lg transition-transform duration-300 hover:scale-105 active:scale-95">
+          <button onClick={handleAuthorize} className="relative flex min-w-[84px] max-w-[480px] cursor-pointer items-center justify-center overflow-hidden rounded-full h-14 px-5 flex-1 text-white text-base font-bold leading-normal tracking-[0.015em] bg-gradient-to-r from-pink-500 via-purple-500 to-orange-500 shadow-lg transition-transform duration-300 hover:scale-105 active:scale-95">
             <span className="truncate z-10">授权摄像头</span>
           </button>
         </div>
